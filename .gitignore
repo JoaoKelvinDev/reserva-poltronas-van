@@ -1,0 +1,31 @@
+# Dependências e builds
+node_modules/
+dist/
+*.tsbuildinfo
+
+# JS gerado a partir do TypeScript (fonte é o .ts)
+shared/src/*.js
+shared/src/*.d.ts
+shared/src/*.map
+backend/prisma/seed.js
+backend/prisma/seed.d.ts
+backend/prisma/*.map
+
+# Variáveis de ambiente e segredos
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Imagens de referência de terceiros (logo e telefone da empresa)
+docs/img/
+
+# Ferramentas locais
+.impeccable/
+frontend/.impeccable/
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

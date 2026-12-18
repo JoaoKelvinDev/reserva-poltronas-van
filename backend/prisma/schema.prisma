@@ -1,0 +1,121 @@
+// Prisma Schema - Reserva de Poltronas de Van
+// Baseado no modelo de dados da seção 7 do documento
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Veículo (van)
+model Veiculo {
+  id              Int           @id @default(autoincrement())
+  nome            String
+  placa           String?
+  totalPoltronas  Int           @default(15)
+  poltronas       Poltrona[]
+  modelosViagem   ModeloViagem[]
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@map("veiculos")
+}
+
+// Layout de poltrona no veículo
+model Poltrona {
+  id         Int     @id @default(autoincrement())
+  veiculoId Int
+  veiculo    Veiculo @relation(fields: [veiculoId], references: [id], onDelete: Cascade)
+  numero     Int
+  fileira    Int
+  coluna     Int
+
+  @@unique([veiculoId, numero])
+  @@map("poltronas")
+}
+
+// Modelo de viagem recorrente (template semanal)
+model ModeloViagem {
+  id         Int       @id @default(autoincrement())
+  veiculoId  Int
+  veiculo    Veiculo   @relation(fields: [veiculoId], references: [id], onDelete: Cascade)
+  diaSemana  Int       // 0 = domingo ... 6 = sábado
+  horario    String    // HH:mm
+  origem     String
+  destino    String
+  paradas    String[]  // Array de paradas intermediárias
+  ativo      Boolean   @default(true)
+  viagens    Viagem[]
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@map("modelos_viagem")
+}
+
+// Viagem concreta em uma data específica
+model Viagem {
+  id        Int      @id @default(autoincrement())
+  modeloId  Int
+  modelo    ModeloViagem @relation(fields: [modeloId], references: [id], onDelete: Cascade)
+  data      DateTime @db.Date
+  horario   String   // HH:mm
+  status    String   @default("aberta") // aberta, fechada, cancelada
+  reservas  Reserva[]
+  bloqueios Bloqueio[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([modeloId, data])
+  @@index([data, status])
+  @@map("viagens")
+}
+
+// Reserva de passageiro
+model Reserva {
+  id               Int      @id @default(autoincrement())
+  viagemId         Int
+  viagem           Viagem   @relation(fields: [viagemId], references: [id], onDelete: Cascade)
+  poltronaNumero   Int
+  nome             String
+  telefone         String
+  embarque         String
+  desembarque      String?
+  status           String   // em_reserva, confirmada, bloqueada, cancelada, expirada
+  pagamentoForma   String   // pix_antecipado, no_embarque
+  pagamentoStatus  String   @default("pendente") // pendente, pago
+  compareceu       Boolean?
+  expiraEm         DateTime?
+  criadaEm         DateTime @default(now())
+
+  @@index([viagemId, status])
+  @@index([telefone])
+  @@map("reservas")
+}
+
+// Bloqueio manual de poltrona pela atendente
+model Bloqueio {
+  id        Int      @id @default(autoincrement())
+  viagemId  Int
+  viagem    Viagem   @relation(fields: [viagemId], references: [id], onDelete: Cascade)
+  poltrona  Int
+  motivo    String
+  createdAt DateTime @default(now())
+
+  @@unique([viagemId, poltrona])
+  @@map("bloqueios")
+}
+
+// Admin user (para login no painel)
+model AdminUser {
+  id        Int      @id @default(autoincrement())
+  usuario   String   @unique
+  senhaHash String
+  ativo     Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("admin_users")
+}
