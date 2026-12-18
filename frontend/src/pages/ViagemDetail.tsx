@@ -9,7 +9,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, X } from 'lucide-react';
 import { buscarPoltronasViagem, criarReserva } from '../lib/api';
 import { SeatMap } from '../components/SeatMap';
-import { PoltronaComStatus, FormaPagamento, DIAS_SEMANA_LABELS, listarPontosEmbarque } from '@reserva-poltronas/shared';
+import { PoltronaComStatus, FormaPagamento, DIAS_SEMANA_LABELS, listarPontosEmbarque, desembarqueFinal } from '@reserva-poltronas/shared';
 import { useToast } from '../components/Toast';
 
 function formatDataBR(dataISO: string): string {
@@ -322,7 +322,7 @@ export function ViagemDetail() {
                 <label htmlFor="desembarque" className="rotulo">Onde você desce <small>(opcional)</small></label>
                 <select id="desembarque" className="entrada" value={formData.desembarque}
                   onChange={(e) => handleInputChange('desembarque', e.target.value)} disabled={submitting}>
-                  <option value="">No destino final ({viagemInfo.destino})</option>
+                  <option value="">No destino final ({desembarqueFinal(viagemInfo.origem, viagemInfo.destino) ?? viagemInfo.destino})</option>
                   {viagemInfo.paradas.filter((p) => p !== viagemInfo.destino).map((p) => <option key={p} value={p}>{p}</option>)}
                 </select>
               </div>

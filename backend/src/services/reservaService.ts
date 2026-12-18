@@ -19,7 +19,7 @@ import {
   BloqueioPoltronaDTO,
   listarPontosEmbarque,
 } from '@reserva-poltronas/shared';
-import { calcularExpiracao, gerarCodigoReserva, validarTelefoneBR } from '@reserva-poltronas/shared';
+import { calcularExpiracao, desembarqueFinal, gerarCodigoReserva, validarTelefoneBR } from '@reserva-poltronas/shared';
 
 /** Cria reserva temporária (passageiro) - transação atômica com expiração de antigas */
 export async function criarReserva(
@@ -83,7 +83,7 @@ export async function criarReserva(
         nome: dados.nome.trim(),
         telefone: dados.telefone,
         embarque: dados.embarque.trim(),
-        desembarque: dados.desembarque?.trim() || null,
+        desembarque: dados.desembarque?.trim() || desembarqueFinal(viagem.modelo.origem, viagem.modelo.destino),
         status: 'em_reserva',
         pagamentoForma: dados.pagamentoForma,
         pagamentoStatus: 'pendente',
@@ -127,7 +127,7 @@ export async function criarReserva(
 /** Monta mensagem para WhatsApp */
 function montarMensagemWhatsApp(
   viagem: { modelo: { origem: string; destino: string; horario: string }; data: Date; horario: string },
-  reserva: { id: number; poltronaNumero: number; nome: string; embarque: string; pagamentoForma: string },
+  reserva: { id: number; poltronaNumero: number; nome: string; embarque: string; desembarque: string | null; pagamentoForma: string },
   dados: CriarReservaDTO
 ): string {
   const dataFormatada = viagem.data.toISOString().split('T')[0].split('-').reverse().join('/');
@@ -143,6 +143,7 @@ function montarMensagemWhatsApp(
     `Poltrona: ${reserva.poltronaNumero}`,
     `Nome: ${reserva.nome}`,
     `Embarque: ${reserva.embarque}`,
+    ...(reserva.desembarque ? [`Desembarque: ${reserva.desembarque}`] : []),
     `Pagamento: ${formaPagamentoLabel}`,
     `Código da reserva: ${gerarCodigoReserva(reserva.id)}`,
   ].join('\n');

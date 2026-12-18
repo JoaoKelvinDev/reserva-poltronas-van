@@ -24,6 +24,12 @@ export const PONTOS_EMBARQUE = {
   paesLandimParaTeresina: ['Praça da Igreja'],
 } as const;
 
+/** Onde a van termina a viagem, quando o passageiro não escolhe outra parada */
+export function desembarqueFinal(origem: string, destino: string): string | null {
+  if (origem === 'Paes Landim' && destino === 'Teresina') return 'Casa de apoio de Paes Landim';
+  return null;
+}
+
 export function listarPontosEmbarque(origem: string, destino: string): readonly string[] {
   if (origem === 'Teresina' && destino === 'Paes Landim') {
     return PONTOS_EMBARQUE.teresinaParaPaesLandim;
