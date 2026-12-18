@@ -313,7 +313,7 @@ Confirmação automática para o passageiro, aviso para a atendente e lembrete a
 
 - [x] Teste de concorrência: 20 pedidos simultâneos na mesma poltrona, só 1 passa (backend/test, banco reserva_van_test).
 - [x] Testes das regras de expiração e de pagamento (18 testes; `npm test`). Pix pago agora confirma a reserva.
-- [ ] Deploy do front, back e banco.
+- [x] Deploy do front, back e banco: Vercel (reserva-poltronas-van.vercel.app), Render (render.yaml) e Supabase (sa-east-1).
 - [ ] **Piloto com uma única viagem** real, junto com a atendente, mantendo o fluxo antigo em paralelo.
 - [ ] Coletar feedback e ajustar.
 
