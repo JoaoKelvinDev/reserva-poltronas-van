@@ -9,6 +9,7 @@ import { ChevronRight, CalendarX } from 'lucide-react';
 import { listarViagens } from '../lib/api';
 import { Viagem } from '@reserva-poltronas/shared';
 import { useToast } from '../components/Toast';
+import { Carrossel } from '../components/Carrossel';
 
 const DIA_CURTO = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const DIA_LONGO = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
@@ -84,7 +85,7 @@ export function ViagemList() {
 
       <main className="wrap flex1 py20">
         <h2 className="subtitulo mb12">Quando você vai viajar?</h2>
-        <div className="dias" role="group" aria-label="Dias">
+        <Carrossel className="dias" ariaLabel="Dias" focoKey={diaEscolhido}>
           {diasVisiveis.map((iso) => {
             const tem = porDia.has(iso);
             const d = data(iso);
@@ -99,7 +100,7 @@ export function ViagemList() {
               </button>
             );
           })}
-        </div>
+        </Carrossel>
 
         <section className="mt24" aria-live="polite">
           {loading ? (

@@ -277,8 +277,27 @@ select.entrada { appearance: none; background-image: url("data:image/svg+xml,%3C
 }
 
 /* ---------- Lista de viagens ---------- */
-.dias { display: flex; gap: 8px; overflow-x: auto; padding: 2px 16px 6px; margin: 0 -16px; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.dias { display: flex; gap: 8px; overflow-x: auto; padding: 2px 16px 6px; margin: 0 -16px; scroll-snap-type: x mandatory; scroll-padding-inline: 48px; scrollbar-width: none; }
 .dias::-webkit-scrollbar { display: none; }
+/* Carrossel: esmaecido e setas só do lado em que há mais itens */
+.carrossel { position: relative; }
+.carrossel::before, .carrossel::after {
+  content: ''; position: absolute; top: 0; bottom: 6px; width: 48px; z-index: 1;
+  pointer-events: none; opacity: 0; transition: opacity .2s var(--ease);
+}
+.carrossel::before { left: -16px; background: linear-gradient(90deg, var(--chao) 30%, transparent); }
+.carrossel::after { right: -16px; background: linear-gradient(270deg, var(--chao) 30%, transparent); }
+.carrossel.tem-esq::before, .carrossel.tem-dir::after { opacity: 1; }
+.carrossel-seta {
+  position: absolute; top: 50%; z-index: 2; transform: translateY(calc(-50% - 3px));
+  width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--carvao); color: #fff; border: 0; box-shadow: var(--sombra);
+  opacity: 0; pointer-events: none; transition: opacity .2s var(--ease);
+}
+.carrossel-seta svg { width: 20px; height: 20px; }
+.carrossel-seta.esq { left: -6px; }
+.carrossel-seta.dir { right: -6px; }
+.carrossel.tem-esq .carrossel-seta.esq, .carrossel.tem-dir .carrossel-seta.dir { opacity: 1; pointer-events: auto; }
 .dia {
   flex: none; scroll-snap-align: start;
   min-width: 64px; padding: 10px 8px; border-radius: 14px;
