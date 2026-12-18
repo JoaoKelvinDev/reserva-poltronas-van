@@ -29,3 +29,7 @@ frontend/.impeccable/
 Thumbs.db
 .vscode/
 .idea/
+
+# CLI do Supabase / Vercel (local)
+supabase/.temp/
+.vercel/
