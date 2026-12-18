@@ -33,3 +33,5 @@ Thumbs.db
 # CLI do Supabase / Vercel (local)
 supabase/.temp/
 .vercel/
+
+.vercel
