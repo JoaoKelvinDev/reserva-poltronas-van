@@ -26,7 +26,7 @@ function App() {
   return (
     <ToastProvider>
       <BrowserRouter>
-        <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+        <div>
           <Routes>
             {/* Rotas públicas (passageiro) */}
             <Route path="/" element={<ViagemList />} />

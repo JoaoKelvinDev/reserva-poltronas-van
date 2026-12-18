@@ -12,6 +12,7 @@
   "dependencies": {
     "@reserva-poltronas/shared": "*",
     "@types/react-router-dom": "^5.3.3",
+    "lucide-react": "^1.94.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-router-dom": "^7.18.7"

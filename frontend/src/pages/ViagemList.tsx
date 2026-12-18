@@ -1,196 +1,141 @@
 /**
- * ViagemList - Página de escolha da viagem (dia/horário)
- * Mobile-first: touch targets 48px, safe areas, CSS variables, better visual hierarchy
+ * ViagemList - Escolha do dia e da viagem.
+ * Carrega as próximas viagens abertas, mostra uma faixa de dias e as saídas do dia escolhido.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ChevronRight, CalendarX } from 'lucide-react';
 import { listarViagens } from '../lib/api';
-import { Viagem, DIAS_SEMANA_LABELS } from '@reserva-poltronas/shared';
+import { Viagem } from '@reserva-poltronas/shared';
 import { useToast } from '../components/Toast';
 
-function formatDataBR(dataISO: string): string {
-  return dataISO.split('-').reverse().join('/');
+const DIA_CURTO = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const DIA_LONGO = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+
+function isoLocal(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function getDiaSemanaLabel(dataISO: string): string {
-  const data = new Date(dataISO + 'T00:00:00');
-  return DIAS_SEMANA_LABELS[data.getDay() as keyof typeof DIAS_SEMANA_LABELS];
-}
-
-function formatHorario(horario: string): string {
-  return horario.slice(0, 5);
-}
-
-function hojeLocalISO(): string {
+function proximosDias(qtd: number): string[] {
   const hoje = new Date();
-  const ano = hoje.getFullYear();
-  const mes = String(hoje.getMonth() + 1).padStart(2, '0');
-  const dia = String(hoje.getDate()).padStart(2, '0');
-  return `${ano}-${mes}-${dia}`;
+  return Array.from({ length: qtd }, (_, i) => isoLocal(new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + i)));
+}
+
+function data(iso: string) {
+  return new Date(iso + 'T00:00:00');
 }
 
 export function ViagemList() {
   const { error: showError } = useToast();
   const [viagens, setViagens] = useState<Viagem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [hoje, setHoje] = useState(hojeLocalISO);
+  const [diaEscolhido, setDiaEscolhido] = useState<string | null>(null);
+
+  const dias = useMemo(() => proximosDias(21), []);
+  const hoje = dias[0];
 
   useEffect(() => {
-    carregarViagens(hoje);
-  }, []);
+    (async () => {
+      try {
+        const lista = await listarViagens({ status: 'aberta' });
+        setViagens(lista);
+        const primeiro = lista.find((v) => v.data >= hoje);
+        setDiaEscolhido(primeiro ? primeiro.data : hoje);
+      } catch {
+        showError('Não foi possível carregar as viagens. Confira sua internet e tente de novo.');
+        setDiaEscolhido(hoje);
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, [hoje, showError]);
 
-  async function carregarViagens(dataViagem: string) {
-    try {
-      setLoading(true);
-      const data = await listarViagens({ data: dataViagem, status: 'aberta' });
-      setViagens(data);
-    } catch (err) {
-      showError('Erro ao carregar viagens. Tente novamente.');
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  }
+  const porDia = useMemo(() => {
+    const m = new Map<string, Viagem[]>();
+    for (const v of viagens) m.set(v.data, [...(m.get(v.data) ?? []), v]);
+    return m;
+  }, [viagens]);
 
-  if (loading) {
-    return (
-      <div className="container py-6 flex-1 flex items-center justify-center safe-top">
-        <div className="spinner" aria-label="Carregando viagens" />
-      </div>
-    );
-  }
+  const doDia = diaEscolhido ? porDia.get(diaEscolhido) ?? [] : [];
 
   return (
-    <div className="container py-4 flex-1 safe-top safe-bottom">
-      {/* Header */}
-      <header className="mb-4 sticky top-0 z-[var(--z-sticky)] bg-bg/95 backdrop-blur supports-[backdrop-filter]:bg-bg/80 px-4 py-3 safe-top" style={{ marginLeft: 'calc(-1 * var(--space-4))', marginRight: 'calc(-1 * var(--space-4))', paddingLeft: 'calc(var(--space-4) + var(--safe-left))', paddingRight: 'calc(var(--space-4) + var(--safe-right))' }}>
-        <div className="flex-1">
-          <h1 className="text-xl font-bold">Escolha sua viagem</h1>
-          <p className="text-secondary text-sm">Teresina ↔ Paes Landim • A.M. Marcos Frete e Turismo</p>
+    <div className="app">
+      <header className="topo">
+        <div className="wrap">
+          <div className="marca"><i className="marca-ponto" />A.M. Marcos Frete e Turismo</div>
+          <h1 className="rota">Teresina <span className="rota-seta" aria-hidden="true">⇄</span> Paes Landim</h1>
+          <p className="topo-meta">Escolha o dia e garanta sua poltrona na van.</p>
         </div>
       </header>
 
-      {/* Seletor de data */}
-      <div className="card p-4 mb-4">
-        <label htmlFor="data-viagem" className="label">Data da viagem</label>
-        <input
-          id="data-viagem"
-          type="date"
-          value={hoje}
-          onChange={(e) => {
-            const novaData = e.target.value;
-            setHoje(novaData);
-            carregarViagens(novaData);
-          }}
-          className="input touch-target-comfortable mt-2"
-          min={hojeLocalISO()}
-          inputMode="none"
-        />
-        <p className="text-xs text-muted mt-1">
-          Hoje é {getDiaSemanaLabel(hojeLocalISO())}, {formatDataBR(hojeLocalISO())}
-        </p>
-      </div>
-
-      {/* Lista de viagens */}
-      {viagens.length === 0 ? (
-        <div className="card p-8 text-center">
-          <div className="text-4xl mb-3">
-            <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true" className="mx-auto text-muted">
-              <path d="M21 12V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v5M3 12l8 8 8-8" />
-              <path d="M6 12a6 6 0 0 1 12 0" />
-            </svg>
-          </div>
-          <h2 className="text-lg font-semibold mb-2">Nenhuma viagem disponível</h2>
-          <p className="text-secondary mb-4">
-            Não há viagens abertas para {formatDataBR(hoje)} ({getDiaSemanaLabel(hoje)}).
-          </p>
-          <p className="text-sm text-muted">
-            Viagens recorrentes: Segunda e Quinta 05:00 (Paes Landim → Teresina) •
-            Quarta e Sexta 13:00 (Teresina → Paes Landim)
-          </p>
+      <main className="wrap flex1 py20">
+        <h2 className="subtitulo mb12">Quando você vai viajar?</h2>
+        <div className="dias" role="group" aria-label="Dias">
+          {dias.map((iso) => {
+            const tem = porDia.has(iso);
+            const d = data(iso);
+            return (
+              <button key={iso} type="button" className={`dia ${tem ? '' : 'sem'}`}
+                aria-pressed={diaEscolhido === iso}
+                aria-label={`${DIA_LONGO[d.getDay()]}, ${d.getDate()}${tem ? ', tem viagem' : ', sem viagem'}`}
+                onClick={() => setDiaEscolhido(iso)}>
+                <small>{iso === hoje ? 'Hoje' : DIA_CURTO[d.getDay()]}</small>
+                <b>{d.getDate()}</b>
+                <i aria-hidden="true" />
+              </button>
+            );
+          })}
         </div>
-      ) : (
-        <ul className="space-y-2" role="list" aria-label="Viagens disponíveis">
-          {viagens.map((viagem) => (
-            <li key={viagem.id}>
-              <Link
-                to={`/viagem/${viagem.id}`}
-                className="card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 touch-target-comfortable group"
-                style={{ minHeight: '80px' }}
-              >
-                <div className="flex-1 min-w-0">
-                  <div className="flex flex-wrap items-center gap-2 mb-1">
-                    <span className="badge badge-confirmada" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                        <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-                        <line x1="16" y1="2" x2="16" y2="6" />
-                        <line x1="8" y1="2" x2="8" y2="6" />
-                        <line x1="3" y1="10" x2="21" y2="10" />
-                      </svg>
-                      <span className="hidden sm:inline">{getDiaSemanaLabel(viagem.data)}</span>
-                    </span>
-                    <span className="text-xl font-bold" style={{ color: 'var(--color-primary)' }}>
-                      {formatHorario(viagem.horario)}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 text-sm text-secondary">
-                    <span className="flex items-center gap-1 truncate" style={{ maxWidth: '140px' }}>
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-                        <circle cx="12" cy="10" r="3" />
-                      </svg>
-                      {viagem.modelo?.origem}
-                    </span>
-                    <span aria-hidden="true">
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                        <path d="M5 12h14M12 5l7 7-7 7" />
-                      </svg>
-                    </span>
-                    <span className="truncate" style={{ maxWidth: '140px' }}>{viagem.modelo?.destino}</span>
-                  </div>
-                  {viagem.modelo?.paradas && viagem.modelo.paradas.length > 0 && (
-                    <div className="mt-1 text-xs text-muted flex flex-wrap gap-1">
-                      <span>Paradas:</span>
-                      {viagem.modelo.paradas
-                        .filter((p) => p !== viagem.modelo?.origem && p !== viagem.modelo?.destino)
-                        .map((p, i) => (
-                          <span key={p} className="flex items-center gap-1">
-                            {i > 0 && <span aria-hidden="true">,</span>}
-                            {p}
-                          </span>
-                        ))}
-                    </div>
-                  )}
-                </div>
-                <div className="flex items-center gap-2 sm:ml-4">
-                  <span className="text-sm font-semibold" style={{ color: 'var(--color-primary)' }}>
-                    15 poltronas
-                  </span>
-                  <svg
-                    width="24"
-                    height="24"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    className="text-muted group-hover:text-foreground transition-colors"
-                    aria-hidden="true"
-                  >
-                    <path d="M5 12h14M12 5l7 7-7 7" />
-                  </svg>
-                </div>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
 
-      {/* Info rodapé */}
-      <footer className="mt-6 pt-4 border-t text-center text-xs text-muted safe-bottom">
-        <p>Dúvidas? Fale com a atendente pelo WhatsApp.</p>
-        <p className="mt-1">A.M. Marcos Frete e Turismo</p>
-      </footer>
+        <section className="mt24" aria-live="polite">
+          {loading ? (
+            <div className="carregando"><div className="giro" aria-label="Carregando viagens" /></div>
+          ) : doDia.length === 0 ? (
+            <div className="folha vazio-bloco">
+              <CalendarX size={40} aria-hidden="true" />
+              <p className="subtitulo">Sem viagem neste dia</p>
+              <p className="texto-2 pequeno mt8">A van sai toda semana:</p>
+              <ul className="pequeno mt8 col g4" style={{ listStyle: 'none', padding: 0 }}>
+                <li><b>Segunda e quinta, 05:00</b> · Paes Landim → Teresina</li>
+                <li><b>Quarta e sexta, 13:00</b> · Teresina → Paes Landim</li>
+              </ul>
+              <p className="mini texto-3 mt12">Os dias com bolinha laranja têm viagem.</p>
+            </div>
+          ) : (
+            <>
+              <h2 className="subtitulo mb12">
+                {DIA_LONGO[data(diaEscolhido!).getDay()]}, {diaEscolhido!.split('-').reverse().slice(0, 2).join('/')}
+              </h2>
+              <ul className="col g12" style={{ listStyle: 'none', padding: 0 }}>
+                {doDia.map((v) => {
+                  const meio = (v.modelo?.paradas ?? []).filter((p) => p !== v.modelo?.origem && p !== v.modelo?.destino);
+                  return (
+                    <li key={v.id}>
+                      <Link to={`/viagem/${v.id}`} className="viagem" aria-label={`Saída ${v.horario.slice(0, 5)}, ${v.modelo?.origem} para ${v.modelo?.destino}. Escolher poltrona`}>
+                        <span className="viagem-hora">{v.horario.slice(0, 5)}</span>
+                        <span className="flex1">
+                          <span className="viagem-rota" style={{ display: 'block' }}>{v.modelo?.origem} → {v.modelo?.destino}</span>
+                          {meio.length > 0 && (
+                            <span className="paradas">
+                              {meio.map((p, i) => (
+                                <span key={p} className="linha g4">{i > 0 && <i className="pt" aria-hidden="true" />}{p}</span>
+                              ))}
+                            </span>
+                          )}
+                        </span>
+                        <ChevronRight size={24} className="texto-3" aria-hidden="true" />
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          )}
+        </section>
+      </main>
+
+      <footer className="rodape">Dúvidas? Fale com a atendente pelo WhatsApp.</footer>
     </div>
   );
 }

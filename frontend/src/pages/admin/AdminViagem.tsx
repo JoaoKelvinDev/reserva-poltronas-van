@@ -1,13 +1,17 @@
 /**
- * AdminViagem - Detalhes da viagem no painel admin
- * Mobile-first: touch targets 48px, safe areas, organized sidebar, bottom sheet on mobile
+ * AdminViagem - Mapa da viagem com quem ocupa cada poltrona, ações por reserva,
+ * bloqueios, lista imprimível para o motorista e ações da viagem.
  */
 
-import { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { adminBuscarViagem, adminAtualizarReserva, adminBloquearPoltrona, adminLiberarBloqueio, adminFecharViagem, adminReabrirViagem, adminCancelarViagem, adminListarPassageiros } from '../../lib/api';
+import { ArrowLeft, Printer, Lock, LockOpen, Check, Banknote, X, UserX, UserCheck, Phone, Ban, RotateCcw } from 'lucide-react';
+import {
+  adminBuscarViagem, adminAtualizarReserva, adminBloquearPoltrona, adminLiberarBloqueio,
+  adminFecharViagem, adminReabrirViagem, adminCancelarViagem, adminListarPassageiros,
+} from '../../lib/api';
 import { SeatMap } from '../../components/SeatMap';
-import { PoltronaComStatus, Viagem, LABELS_STATUS_RESERVA, LABELS_FORMA_PAGAMENTO, LABELS_STATUS_PAGAMENTO } from '@reserva-poltronas/shared';
+import { PoltronaComStatus, Viagem } from '@reserva-poltronas/shared';
 import { useToast } from '../../components/Toast';
 
 interface ReservaAdmin {
@@ -23,51 +27,29 @@ interface ReservaAdmin {
   compareceu: boolean | null;
 }
 
-function formatDataBR(dataISO: string): string {
-  return dataISO.split('-').reverse().join('/');
-}
+const DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 
-function getDiaSemanaLabel(dataISO: string): string {
-  const data = new Date(dataISO + 'T00:00:00');
-  const dias = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
-  return dias[data.getDay()];
-}
-
-function formatHorario(horario: string): string {
-  return horario.slice(0, 5);
-}
+const ST_RESERVA: Record<string, { texto: string; classe: string }> = {
+  em_reserva: { texto: 'Aguardando', classe: 'et-espera' },
+  confirmada: { texto: 'Confirmada', classe: 'et-ok' },
+  bloqueada: { texto: 'Bloqueada', classe: 'et-bloq' },
+  cancelada: { texto: 'Cancelada', classe: 'et-perigo' },
+  expirada: { texto: 'Expirada', classe: 'et-bloq' },
+};
 
 function formatTelefone(tel: string): string {
-  return tel.replace(/(\d{2})(\d{1})(\d{4})(\d{4})/, '($1) $2 $3-$4');
+  return tel.replace(/^55/, '').replace(/(\d{2})(\d)(\d{4})(\d{4})/, '($1) $2 $3-$4');
 }
 
-function getStatusBadgeClass(status: string) {
-  switch (status) {
-    case 'confirmada': return 'badge-confirmada';
-    case 'em_reserva': return 'badge-em-reserva';
-    case 'cancelada': return 'badge-error';
-    case 'bloqueada': return 'badge-bloqueada';
-    default: return 'badge';
-  }
+function EtiquetaReserva({ status }: { status: string }) {
+  const st = ST_RESERVA[status] ?? { texto: status, classe: 'et-bloq' };
+  return <span className={`etiqueta ${st.classe}`}>{st.texto}</span>;
 }
 
-function getStatusIcon(status: string) {
-  switch (status) {
-    case 'confirmada':
-      return <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>;
-    case 'em_reserva':
-      return <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></svg>;
-    case 'cancelada':
-      return <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><circle cx="12" cy="12" r="10" /><line x1="15" y1="9" x2="9" y2="15" /><line x1="9" y1="9" x2="15" y2="15" /></svg>;
-    case 'bloqueada':
-      return <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="10" /><line x1="4.93" y1="4.93" x2="19.07" y2="19.07" /></svg>;
-    default:
-      return <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="10" /></svg>;
-  }
-}
-
-function getStatusText(status: string) {
-  return LABELS_STATUS_RESERVA[status as keyof typeof LABELS_STATUS_RESERVA] || status;
+function EtiquetaPagamento({ r }: { r: ReservaAdmin }) {
+  return r.pagamentoStatus === 'pago'
+    ? <span className="etiqueta et-pago">Pago</span>
+    : <span className="etiqueta et-bloq">{r.pagamentoForma === 'pix_antecipado' ? 'Pix pendente' : 'Paga no embarque'}</span>;
 }
 
 export function AdminViagem() {
@@ -75,897 +57,346 @@ export function AdminViagem() {
   const navigate = useNavigate();
   const { success: showSuccess, error: showError } = useToast();
 
-  const [viagem, setViagem] = useState<Viagem & { poltronas: PoltronaComStatus[] } | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [selectedPoltrona, setSelectedPoltrona] = useState<number | null>(null);
-  const [showBloqueio, setShowBloqueio] = useState(false);
-  const [motivoBloqueio, setMotivoBloqueio] = useState('');
+  const [viagem, setViagem] = useState<(Viagem & { poltronas: PoltronaComStatus[] }) | null>(null);
   const [passageiros, setPassageiros] = useState<ReservaAdmin[]>([]);
-  const [showPassageiros, setShowPassageiros] = useState(false);
-  const [imprimindo, setImprimindo] = useState(false);
-  const [showMobilePanel, setShowMobilePanel] = useState(false);
-  const bottomSheetRef = useRef<HTMLDivElement>(null);
+  const [loading, setLoading] = useState(true);
+  const [selecionada, setSelecionada] = useState<number | null>(null);
+  const [gavetaAberta, setGavetaAberta] = useState(false);
+  const [motivoBloqueio, setMotivoBloqueio] = useState('');
+  const [ocupado, setOcupado] = useState(false);
   const viagemId = Number(id);
 
-  // Prevent body scroll when mobile panel is open
-  useEffect(() => {
-    if (showMobilePanel) {
-      document.body.style.overflow = 'hidden';
-      document.body.style.touchAction = 'none';
-    }
-    return () => {
-      document.body.style.overflow = '';
-      document.body.style.touchAction = '';
-    };
-  }, [showMobilePanel]);
+  useEffect(() => { carregarViagem(); }, [viagemId]);
 
-  // Handle escape key
+  // Tempo real: recarrega em silêncio a cada 10s, exceto com uma ação em andamento
+  const pausaRef = useRef(false);
+  pausaRef.current = gavetaAberta || ocupado || motivoBloqueio.length > 0;
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && showMobilePanel) {
-        e.preventDefault();
-        setShowMobilePanel(false);
-        setSelectedPoltrona(null);
-        setShowBloqueio(false);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showMobilePanel]);
-
-  useEffect(() => {
-    carregarViagem();
-  }, [viagemId]);
-
-  // Tempo real (Etapa 6): recarrega em silêncio a cada 10s, exceto com painel de ação aberto
-  const painelAbertoRef = useRef(false);
-  painelAbertoRef.current = showMobilePanel || showBloqueio;
-  useEffect(() => {
-    const timer = setInterval(() => {
-      if (!document.hidden && !painelAbertoRef.current) carregarViagem(true);
+    const t = setInterval(() => {
+      if (!document.hidden && !pausaRef.current) carregarViagem(true);
     }, 10000);
-    return () => clearInterval(timer);
+    return () => clearInterval(t);
   }, [viagemId]);
 
   async function carregarViagem(silencioso = false) {
     try {
       if (!silencioso) setLoading(true);
-      const [viagemData, passageirosData] = await Promise.all([
-        adminBuscarViagem(viagemId),
-        adminListarPassageiros(viagemId),
-      ]);
-      setViagem(viagemData);
-      // Mapear PassageiroViagem para ReservaAdmin
-      setPassageiros(passageirosData.passageiros.map((p) => ({
-        id: p.reservaId,
-        poltrona: p.poltrona,
-        nome: p.nome,
-        telefone: p.telefone,
-        embarque: p.embarque,
-        desembarque: p.desembarque,
-        status: p.status,
-        pagamentoForma: p.pagamentoForma,
-        pagamentoStatus: p.pagamentoStatus,
-        compareceu: p.compareceu,
+      const [v, lista] = await Promise.all([adminBuscarViagem(viagemId), adminListarPassageiros(viagemId)]);
+      setViagem(v);
+      setPassageiros(lista.passageiros.map((p) => ({
+        id: p.reservaId, poltrona: p.poltrona, nome: p.nome, telefone: p.telefone, embarque: p.embarque,
+        desembarque: p.desembarque, status: p.status, pagamentoForma: p.pagamentoForma,
+        pagamentoStatus: p.pagamentoStatus, compareceu: p.compareceu,
       })));
     } catch (err: any) {
-      if (silencioso) return; // falha pontual no polling: tenta no próximo ciclo
-      showError(err.message || 'Erro ao carregar viagem');
+      if (silencioso) return;
+      showError(err.message || 'Não foi possível carregar a viagem.');
       navigate('/admin');
     } finally {
       if (!silencioso) setLoading(false);
     }
   }
 
-  // Ações de reserva
-  async function handleConfirmar(reservaId: number) {
+  async function executar(acao: () => Promise<unknown>, msg: string, fechar = true) {
+    setOcupado(true);
     try {
-      await adminAtualizarReserva(reservaId, { status: 'confirmada' });
-      showSuccess('Reserva confirmada!');
-      carregarViagem();
-      setShowMobilePanel(false);
+      await acao();
+      showSuccess(msg);
+      if (fechar) fecharSelecao();
+      await carregarViagem(true);
     } catch (err: any) {
-      showError(err.message);
+      showError(err.message || 'A ação não foi concluída. Tente de novo.');
+    } finally {
+      setOcupado(false);
     }
   }
 
-  async function handleMarcarPago(reservaId: number) {
-    try {
-      await adminAtualizarReserva(reservaId, { pagamentoStatus: 'pago' });
-      showSuccess('Marcado como pago!');
-      carregarViagem();
-      setShowMobilePanel(false);
-    } catch (err: any) {
-      showError(err.message);
-    }
-  }
+  const confirmar = (r: ReservaAdmin) => executar(() => adminAtualizarReserva(r.id, { status: 'confirmada' }), `Poltrona ${r.poltrona} confirmada.`);
+  const marcarPago = (r: ReservaAdmin) => executar(() => adminAtualizarReserva(r.id, { pagamentoStatus: 'pago' }), `Pagamento da poltrona ${r.poltrona} registrado.`);
+  const marcarPresenca = (r: ReservaAdmin, compareceu: boolean) =>
+    executar(() => adminAtualizarReserva(r.id, { compareceu }), compareceu ? `${r.nome.split(' ')[0]} embarcou.` : `${r.nome.split(' ')[0]} marcado como falta.`);
+  const cancelarReserva = (r: ReservaAdmin) => {
+    if (!window.confirm(`Cancelar a reserva de ${r.nome}? A poltrona ${r.poltrona} fica livre.`)) return;
+    executar(() => adminAtualizarReserva(r.id, { status: 'cancelada' }), `Reserva da poltrona ${r.poltrona} cancelada.`);
+  };
+  const bloquear = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selecionada || motivoBloqueio.trim().length < 3) return;
+    const n = selecionada;
+    executar(() => adminBloquearPoltrona(viagemId, { poltrona: n, motivo: motivoBloqueio.trim() }), `Poltrona ${n} bloqueada.`)
+      .then(() => setMotivoBloqueio(''));
+  };
+  const liberar = (n: number) => executar(() => adminLiberarBloqueio(viagemId, n), `Poltrona ${n} liberada.`);
 
-  async function handleCancelar(reservaId: number) {
-    if (!window.confirm('Cancelar esta reserva? A poltrona ficará livre.')) return;
-    try {
-      await adminAtualizarReserva(reservaId, { status: 'cancelada' });
-      showSuccess('Reserva cancelada');
-      carregarViagem();
-      setShowMobilePanel(false);
-    } catch (err: any) {
-      showError(err.message);
-    }
-  }
-
-  async function handleMarcarNaoCompareceu(reservaId: number, compareceu: boolean) {
-    try {
-      await adminAtualizarReserva(reservaId, { compareceu });
-      showSuccess(compareceu ? 'Marcado como compareceu' : 'Marcado como não compareceu');
-      carregarViagem();
-      setShowMobilePanel(false);
-    } catch (err: any) {
-      showError(err.message);
-    }
-  }
-
-  // Bloqueio manual
-  async function handleBloquear() {
-    if (!motivoBloqueio.trim() || !selectedPoltrona) return;
-    try {
-      await adminBloquearPoltrona(viagemId, { poltrona: selectedPoltrona, motivo: motivoBloqueio.trim() });
-      showSuccess('Poltrona bloqueada');
-      setShowBloqueio(false);
-      setMotivoBloqueio('');
-      setSelectedPoltrona(null);
-      setShowMobilePanel(false);
-      carregarViagem();
-    } catch (err: any) {
-      showError(err.message);
-    }
-  }
-
-  async function handleLiberarBloqueio(poltrona: number) {
-    if (!window.confirm('Liberar esta poltrona bloqueada?')) return;
-    try {
-      await adminLiberarBloqueio(viagemId, poltrona);
-      showSuccess('Bloqueio removido');
-      carregarViagem();
-    } catch (err: any) {
-      showError(err.message);
-    }
-  }
-
-  // Ações da viagem
-  async function handleFechar() {
-    if (!window.confirm('Fechar viagem para novas reservas?')) return;
-    try {
-      await adminFecharViagem(viagemId);
-      showSuccess('Viagem fechada');
-      carregarViagem();
-    } catch (err: any) {
-      showError(err.message);
-    }
-  }
-
-  async function handleReabrir() {
-    try {
-      await adminReabrirViagem(viagemId);
-      showSuccess('Viagem reaberta');
-      carregarViagem();
-    } catch (err: any) {
-      showError(err.message);
-    }
-  }
-
-  async function handleCancelarViagem() {
+  const fecharViagem = () => window.confirm('Fechar a viagem para novas reservas?') && executar(() => adminFecharViagem(viagemId), 'Viagem fechada para reservas.', false);
+  const reabrirViagem = () => executar(() => adminReabrirViagem(viagemId), 'Viagem aberta para reservas.', false);
+  async function cancelarViagem() {
     if (!window.confirm('Cancelar esta viagem? Todas as reservas serão canceladas.')) return;
-    if (!window.confirm('TEM CERTEZA? Esta ação não pode ser desfeita.')) return;
+    if (!window.confirm('Tem certeza? Isso não pode ser desfeito.')) return;
     try {
       await adminCancelarViagem(viagemId);
-      showSuccess('Viagem cancelada');
+      showSuccess('Viagem cancelada.');
       navigate('/admin');
     } catch (err: any) {
-      showError(err.message);
+      showError(err.message || 'Não foi possível cancelar a viagem.');
     }
   }
 
-  // Imprimir lista de passageiros
-  function handleImprimir() {
-    setImprimindo(true);
-    setTimeout(() => {
-      window.print();
-      setImprimindo(false);
-    }, 100);
+  function selecionar(n: number) {
+    setSelecionada(n);
+    setMotivoBloqueio('');
+    if (window.matchMedia('(max-width: 959px)').matches) setGavetaAberta(true);
+  }
+  function fecharSelecao() {
+    setSelecionada(null);
+    setGavetaAberta(false);
   }
 
-  function handlePoltronaClick(numero: number) {
-    const poltrona = viagem?.poltronas.find((p) => p.numero === numero);
-    if (!poltrona) return;
+  useEffect(() => {
+    if (!gavetaAberta) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && fecharSelecao();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [gavetaAberta]);
 
-    if (poltrona.status === 'livre') {
-      setSelectedPoltrona(numero);
-      setShowBloqueio(true);
-      setShowMobilePanel(true);
-    } else if (poltrona.status === 'bloqueada') {
-      handleLiberarBloqueio(numero);
-    } else {
-      // Para reservas, abre painel lateral/detalhes
-      setSelectedPoltrona(numero);
-      setShowMobilePanel(true);
-    }
-  }
-
-  function handleCloseMobilePanel() {
-    setShowMobilePanel(false);
-    setSelectedPoltrona(null);
-    setShowBloqueio(false);
-  }
-
-  if (loading) {
-    return (
-      <div className="container py-6 flex-1 flex items-center justify-center safe-top">
-        <div className="spinner" aria-label="Carregando" />
-      </div>
-    );
-  }
-
+  if (loading) return <div className="carregando"><div className="giro" aria-label="Carregando" /></div>;
   if (!viagem) return null;
 
-  // Encontrar reserva selecionada para mostrar detalhes
-  const reservaSelecionada = selectedPoltrona
-    ? passageiros.find((p) => p.poltrona === selectedPoltrona) ?? null
-    : null;
+  const d = new Date(viagem.data + 'T00:00:00');
+  const poltronaSel = selecionada ? viagem.poltronas.find((p) => p.numero === selecionada) ?? null : null;
+  const reservaSel = selecionada ? passageiros.find((p) => p.poltrona === selecionada && ['em_reserva', 'confirmada'].includes(p.status)) ?? null : null;
+  const ativos = passageiros.filter((p) => ['em_reserva', 'confirmada'].includes(p.status)).sort((a, b) => a.poltrona - b.poltrona);
+  const conta = (s: string) => viagem.poltronas.filter((p) => p.status === s).length;
 
-  const stats = {
-    livres: viagem.poltronas.filter((p) => p.status === 'livre').length,
-    reservadas: viagem.poltronas.filter((p) => p.status === 'em_reserva').length,
-    confirmadas: viagem.poltronas.filter((p) => p.status === 'confirmada').length,
-    bloqueadas: viagem.poltronas.filter((p) => p.status === 'bloqueada').length,
-  };
+  const painelSelecao = (
+    <PainelPoltrona
+      numero={selecionada}
+      poltrona={poltronaSel}
+      reserva={reservaSel}
+      ocupado={ocupado}
+      motivo={motivoBloqueio}
+      setMotivo={setMotivoBloqueio}
+      onBloquear={bloquear}
+      onLiberar={liberar}
+      onConfirmar={confirmar}
+      onPago={marcarPago}
+      onPresenca={marcarPresenca}
+      onCancelar={cancelarReserva}
+      onFechar={fecharSelecao}
+    />
+  );
 
   return (
-    <div className="container py-4 flex-1 safe-top safe-bottom">
-      {/* Header */}
-      <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4 sticky top-0 z-[var(--z-sticky)] bg-bg/95 backdrop-blur supports-[backdrop-filter]:bg-bg/80 px-4 py-3 safe-top" style={{ marginLeft: 'calc(-1 * var(--space-4))', marginRight: 'calc(-1 * var(--space-4))', paddingLeft: 'calc(var(--space-4) + var(--safe-left))', paddingRight: 'calc(var(--space-4) + var(--safe-right))' }}>
-        <button onClick={() => navigate(-1)} className="btn btn-ghost btn-sm touch-target-comfortable" aria-label="Voltar">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-            <path d="M19 12H5M12 19l-7-7 7-7" />
-          </svg>
-          Voltar
-        </button>
-        <div className="flex-1 text-center sm:text-left min-w-0">
-          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mb-1">
-            <span className={viagem.status === 'aberta' ? 'badge badge-livre' : 'badge badge-bloqueada'} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                {viagem.status === 'aberta' ? (
-                  <>
-                    <circle cx="12" cy="12" r="10" />
-                    <path d="M12 6v6l4 2" />
-                  </>
-                ) : (
-                  <>
-                    <circle cx="12" cy="12" r="10" />
-                    <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
-                  </>
-                )}
-              </svg>
-              <span className="hidden sm:inline">{viagem.status === 'aberta' ? 'Aberta' : 'Fechada'}</span>
-            </span>
-            <span className="badge badge-confirmada">{getDiaSemanaLabel(viagem.data)}</span>
-            <span className="text-lg font-semibold">{formatHorario(viagem.horario)}</span>
-            <span className="text-sm text-secondary">{formatDataBR(viagem.data)}</span>
+    <div className="app">
+      <header className="topo nao-imprimir">
+        <div className="wrap-l">
+          <div className="topo-linha">
+            <button className="btn-icone" onClick={() => navigate('/admin')} aria-label="Voltar para as viagens">
+              <ArrowLeft size={22} aria-hidden="true" />
+            </button>
+            <div className="marca flex1"><i className="marca-ponto" />Painel da atendente</div>
+            <span className="ao-vivo"><i />ao vivo</span>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-sm text-secondary truncate">
-            <span className="flex items-center gap-1">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-                <circle cx="12" cy="10" r="3" />
-              </svg>
-              {viagem.modelo?.origem}
-            </span>
-            <span aria-hidden="true">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <path d="M5 12h14M12 5l7 7-7 7" />
-              </svg>
-            </span>
-            <span>{viagem.modelo?.destino}</span>
+          <div className="linha entre quebra g12" style={{ alignItems: 'flex-end' }}>
+            <div>
+              <h1 className="rota">{viagem.modelo?.origem} <span className="rota-seta">→</span> {viagem.modelo?.destino}</h1>
+              <div className="topo-meta">
+                <span><b>{DIAS[d.getDay()]}, {viagem.data.split('-').reverse().join('/')}</b></span>
+                <span>saída <b>{viagem.horario.slice(0, 5)}</b></span>
+                <span className={`etiqueta ${viagem.status === 'aberta' ? 'et-livre' : viagem.status === 'cancelada' ? 'et-perigo' : 'et-bloq'}`}>
+                  {viagem.status === 'aberta' ? 'Aceitando reservas' : viagem.status === 'fechada' ? 'Fechada' : 'Cancelada'}
+                </span>
+              </div>
+            </div>
+            <div className="linha g8 quebra">
+              <button className="btn btn-borda btn-p" onClick={() => window.print()}><Printer size={18} aria-hidden="true" />Lista do motorista</button>
+              {viagem.status === 'aberta' && <button className="btn btn-borda btn-p" onClick={fecharViagem}><Lock size={18} aria-hidden="true" />Fechar reservas</button>}
+              {viagem.status === 'fechada' && <button className="btn btn-borda btn-p" onClick={reabrirViagem}><RotateCcw size={18} aria-hidden="true" />Reabrir</button>}
+              {viagem.status !== 'cancelada' && <button className="btn btn-perigo btn-p" onClick={cancelarViagem}><Ban size={18} aria-hidden="true" />Cancelar viagem</button>}
+            </div>
           </div>
-        </div>
-        <div className="flex gap-2">
-          <button onClick={handleImprimir} className="btn btn-secondary btn-sm touch-target-comfortable" disabled={imprimindo}>
-            {imprimindo ? (
-              <>
-                <div className="spinner" style={{width:14, height:14}} />
-                Imprimindo...
-              </>
-            ) : (
-              <>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className="mr-1">
-                  <polyline points="6 9 6 2 18 2 18 9" />
-                  <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
-                  <rect x="6" y="14" width="12" height="8" />
-                </svg>
-                Lista
-              </>
-            )}
-          </button>
+          <div className="contagem" role="list" aria-label="Situação das poltronas">
+            <div role="listitem"><b>{conta('livre')}</b><span>livres</span></div>
+            <div role="listitem"><b>{conta('em_reserva')}</b><span>aguardando</span></div>
+            <div role="listitem"><b>{conta('confirmada')}</b><span>confirmadas</span></div>
+            <div role="listitem"><b>{conta('bloqueada')}</b><span>bloqueadas</span></div>
+          </div>
         </div>
       </header>
 
-      {/* Stats Cards - Mobile Stack, Desktop Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4" role="region" aria-label="Resumo das poltronas">
-        <StatCard
-          label="Livres"
-          value={stats.livres}
-          icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></svg>}
-          color="var(--color-success)"
-        />
-        <StatCard
-          label="Pendentes"
-          value={stats.reservadas}
-          icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></svg>}
-          color="var(--color-accent)"
-        />
-        <StatCard
-          label="Confirmadas"
-          value={stats.confirmadas}
-          icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>}
-          color="var(--color-primary)"
-        />
-        <StatCard
-          label="Bloqueadas"
-          value={stats.bloqueadas}
-          icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="10" /><line x1="4.93" y1="4.93" x2="19.07" y2="19.07" /></svg>}
-          color="var(--color-blocked)"
-        />
-      </div>
-
-      {/* Layout principal: Mapa + Painel lateral (desktop) */}
-      <div className="flex flex-col lg:flex-row gap-4">
-        {/* Mapa de poltronas */}
-        <section className="flex-1 lg:w-2/3" aria-labelledby="mapa-title">
-          <h2 id="mapa-title" className="sr-only">Mapa de poltronas</h2>
-          <SeatMap
-            poltronas={viagem.poltronas}
-            onSelect={handlePoltronaClick}
-            selectedPoltrona={selectedPoltrona}
-            showLegend={true}
-            showNames={true}
-            showPhoto={false}
-          />
+      <main className="wrap-l flex1 py20 painel-grade">
+        <section className="painel-mapa nao-imprimir" aria-label="Mapa da van">
+          <SeatMap poltronas={viagem.poltronas} onSelect={selecionar} selectedPoltrona={selecionada} disabled={ocupado} showNames />
         </section>
 
-        {/* Painel lateral: Detalhes da reserva ou ações da viagem (Desktop) */}
-        <aside className="lg:w-1/3 flex flex-col gap-4 hidden lg:block">
-          {/* Detalhes da reserva selecionada ou formulário de bloqueio */}
-          <ReservaDetailPanel
-            reserva={reservaSelecionada}
-            showBloqueio={showBloqueio}
-            selectedPoltrona={selectedPoltrona}
-            motivoBloqueio={motivoBloqueio}
-            setMotivoBloqueio={setMotivoBloqueio}
-            onBloquear={handleBloquear}
-            onCancelarBloqueio={() => { setShowBloqueio(false); setSelectedPoltrona(null); }}
-            onConfirmar={handleConfirmar}
-            onMarcarPago={handleMarcarPago}
-            onCancelar={handleCancelar}
-            onMarcarNaoCompareceu={handleMarcarNaoCompareceu}
-          />
+        <div className="col g16">
+          <div className="so-desktop nao-imprimir">{painelSelecao}</div>
 
-          {/* Ações da viagem */}
-          <ViagemActionsPanel
-            status={viagem.status}
-            onFechar={handleFechar}
-            onReabrir={handleReabrir}
-            onCancelar={handleCancelarViagem}
-          />
+          <section className="folha" aria-labelledby="lista-titulo" style={{ overflow: 'hidden' }}>
+            <div className="so-impressao p16">
+              <p className="forte">A.M. Marcos Frete e Turismo · Lista de passageiros</p>
+              <p className="pequeno">{viagem.modelo?.origem} → {viagem.modelo?.destino} · {DIAS[d.getDay()]}, {viagem.data.split('-').reverse().join('/')} · saída {viagem.horario.slice(0, 5)}</p>
+            </div>
+            <div className="linha entre p16 nao-imprimir" style={{ borderBottom: '1px solid var(--linha)' }}>
+              <h2 id="lista-titulo" className="subtitulo">Passageiros</h2>
+              <span className="pequeno texto-3">{ativos.length} de {viagem.poltronas.length}</span>
+            </div>
+            {ativos.length === 0 ? (
+              <p className="p20 texto-2 pequeno">Ninguém reservou ainda. As reservas aparecem aqui sozinhas.</p>
+            ) : (
+              <>
+                <table className="tabela so-desktop">
+                  <thead>
+                    <tr><th>Pol.</th><th>Passageiro</th><th>Embarque</th><th>Situação</th><th>Pagamento</th></tr>
+                  </thead>
+                  <tbody>
+                    {ativos.map((r) => (
+                      <tr key={r.id} aria-selected={selecionada === r.poltrona} onClick={() => selecionar(r.poltrona)}>
+                        <td><span className="num-tab">{r.poltrona}</span></td>
+                        <td><b>{r.nome}</b><div className="mini texto-3">{formatTelefone(r.telefone)}</div></td>
+                        <td>{r.embarque}{r.desembarque && <div className="mini texto-3">desce em {r.desembarque}</div>}</td>
+                        <td><EtiquetaReserva status={r.status} />{r.compareceu === false && <div className="mini" style={{ color: 'var(--perigo)', marginTop: 4 }}>Faltou</div>}</td>
+                        <td><EtiquetaPagamento r={r} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <ul className="so-celular nao-imprimir" style={{ listStyle: 'none', padding: 0 }}>
+                  {ativos.map((r) => (
+                    <li key={r.id}>
+                      <button type="button" className="cartao-pass" style={{ width: '100%', background: 'none', border: 0, textAlign: 'left' }} onClick={() => selecionar(r.poltrona)}>
+                        <span className="num-tab">{r.poltrona}</span>
+                        <span className="flex1">
+                          <b className="corte" style={{ display: 'block' }}>{r.nome}</b>
+                          <span className="mini texto-3">{r.embarque}</span>
+                        </span>
+                        <span className="col g4" style={{ alignItems: 'flex-end' }}>
+                          <EtiquetaReserva status={r.status} />
+                          {r.pagamentoStatus === 'pago' && <span className="etiqueta et-pago">Pago</span>}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </section>
+        </div>
+      </main>
 
-          {/* Lista de passageiros */}
-          <PassageirosPanel
-            passageiros={passageiros}
-            showPassageiros={showPassageiros}
-            setShowPassageiros={setShowPassageiros}
-            getStatusBadgeClass={getStatusBadgeClass}
-          />
-        </aside>
-      </div>
-
-      {/* Mobile Bottom Sheet Panel */}
-      {showMobilePanel && (
+      {gavetaAberta && selecionada && (
         <>
-          {/* Backdrop */}
-          <div
-            className="fixed inset-0 bg-black/50 z-[var(--z-bottom-sheet)] animate-fade-in"
-            onClick={handleCloseMobilePanel}
-            aria-hidden="true"
-          />
-          {/* Sheet */}
-          <div
-            ref={bottomSheetRef}
-            className="fixed bottom-0 left-0 right-0 z-[calc(var(--z-bottom-sheet)+1)] bg-bg-elevated rounded-t-[var(--radius-xl)] shadow-[var(--shadow-xl)] animate-slide-up bottom-sheet-safe safe-horizontal max-h-[85vh] overflow-hidden flex flex-col"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="mobile-panel-title"
-          >
-            {/* Drag handle */}
-            <div className="flex justify-center pt-3">
-              <div className="w-10 h-1 bg-border rounded-full" />
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-4 pb-6">
-              {(showBloqueio && selectedPoltrona && !reservaSelecionada) ? (
-                // Formulário de bloqueio
-                <BloqueioForm
-                  selectedPoltrona={selectedPoltrona}
-                  motivoBloqueio={motivoBloqueio}
-                  setMotivoBloqueio={setMotivoBloqueio}
-                  onBloquear={handleBloquear}
-                  onCancelar={handleCloseMobilePanel}
-                />
-              ) : reservaSelecionada ? (
-                // Detalhes da reserva + ações
-                <ReservaMobileDetail
-                  reserva={reservaSelecionada}
-                  formatTelefone={formatTelefone}
-                  onConfirmar={handleConfirmar}
-                  onMarcarPago={handleMarcarPago}
-                  onCancelar={handleCancelar}
-                  onMarcarNaoCompareceu={handleMarcarNaoCompareceu}
-                  onClose={handleCloseMobilePanel}
-                />
-              ) : null}
-            </div>
+          <div className="veu" onClick={fecharSelecao} aria-hidden="true" />
+          <div className="gaveta" role="dialog" aria-modal="true" aria-label={`Poltrona ${selecionada}`}>
+            <div className="gaveta-alca" aria-hidden="true" />
+            <div className="p16">{painelSelecao}</div>
           </div>
         </>
       )}
-
-      {/* Versão móvel da lista de passageiros (fora do bottom sheet) */}
-      <div className="lg:hidden mt-4">
-        <PassageirosPanel
-          passageiros={passageiros}
-          showPassageiros={showPassageiros}
-          setShowPassageiros={setShowPassageiros}
-          getStatusBadgeClass={getStatusBadgeClass}
-        />
-      </div>
     </div>
   );
 }
 
-// ============================================================
-// Sub-componentes para organização
-// ============================================================
-
-function StatCard({ label, value, icon, color }: { label: string; value: number; icon: React.ReactNode; color: string }) {
-  return (
-    <div className="card p-4 text-center" style={{ minHeight: '96px' }}>
-      <div className="flex items-center justify-center mb-2" style={{ color }}>
-        {icon}
-      </div>
-      <div className="text-3xl font-bold" style={{ color }}>{value}</div>
-      <div className="text-xs text-muted mt-1">{label}</div>
-    </div>
-  );
-}
-
-function ReservaDetailPanel({
-  reserva,
-  showBloqueio,
-  selectedPoltrona,
-  motivoBloqueio,
-  setMotivoBloqueio,
-  onBloquear,
-  onCancelarBloqueio,
-  onConfirmar,
-  onMarcarPago,
-  onCancelar,
-  onMarcarNaoCompareceu,
-}: {
+interface PainelProps {
+  numero: number | null;
+  poltrona: PoltronaComStatus | null;
   reserva: ReservaAdmin | null;
-  showBloqueio: boolean;
-  selectedPoltrona: number | null;
-  motivoBloqueio: string;
-  setMotivoBloqueio: (v: string) => void;
-  onBloquear: () => void;
-  onCancelarBloqueio: () => void;
-  onConfirmar: (id: number) => void;
-  onMarcarPago: (id: number) => void;
-  onCancelar: (id: number) => void;
-  onMarcarNaoCompareceu: (id: number, compareceu: boolean) => void;
-}) {
-  if (!reserva && !showBloqueio) {
-    return (
-      <div className="card p-6 text-center" style={{ minHeight: '200px' }}>
-        <div className="text-4xl mb-3">
-          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true" className="mx-auto text-muted">
-            <rect x="2" y="2" width="20" height="20" rx="4" />
-            <path d="M6 10h12M6 14h8" />
-          </svg>
-        </div>
-        <h3 className="text-lg font-semibold mb-2">Selecione uma poltrona</h3>
-        <p className="text-secondary text-sm">Toque em uma poltrona no mapa para ver detalhes ou bloquear.</p>
-      </div>
-    );
-  }
-
-  if (showBloqueio && selectedPoltrona && !reserva) {
-    return (
-      <div className="card p-4" style={{ minHeight: '300px' }}>
-        <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" style={{ color: 'var(--color-blocked)' }}>
-            <rect x="2" y="6" width="20" height="12" rx="2" />
-            <line x1="6" y1="6" x2="6.01" y2="6" />
-          </svg>
-          Bloquear poltrona {selectedPoltrona}
-        </h3>
-        <div className="mb-4">
-          <label htmlFor="motivo-bloqueio" className="label">Motivo *</label>
-          <textarea
-            id="motivo-bloqueio"
-            value={motivoBloqueio}
-            onChange={(e) => setMotivoBloqueio(e.target.value)}
-            className="input touch-target-comfortable"
-            rows={3}
-            placeholder="Ex: Reservada por telefone, poltrona danificada, etc."
-            autoFocus
-          />
-        </div>
-        <div className="flex gap-2">
-          <button onClick={onCancelarBloqueio} className="btn btn-secondary flex-1 touch-target-comfortable">Cancelar</button>
-          <button onClick={onBloquear} className="btn btn-primary flex-1 touch-target-comfortable" disabled={!motivoBloqueio.trim()}>Bloquear</button>
-        </div>
-      </div>
-    );
-  }
-
-  if (reserva) {
-    return (
-      <div className="card p-4" style={{ minHeight: '300px' }}>
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-lg font-semibold">Poltrona {reserva.poltrona}</h3>
-          <span className={`badge ${getStatusBadgeClass(reserva.status)}`} style={{ fontSize: '11px' }}>
-            {getStatusIcon(reserva.status)}
-            {getStatusText(reserva.status)}
-          </span>
-        </div>
-
-        <dl className="space-y-3 text-sm mb-4">
-          <ReservaDetailRow label="Nome" value={reserva.nome} />
-          <ReservaDetailRow label="WhatsApp" value={<a href={`https://wa.me/55${reserva.telefone}`} target="_blank" rel="noopener" className="font-mono text-sm underline">{formatTelefone(reserva.telefone)}</a>} />
-          <ReservaDetailRow label="Embarque" value={reserva.embarque} />
-          {reserva.desembarque && <ReservaDetailRow label="Desembarque" value={reserva.desembarque} />}
-          <ReservaDetailRow label="Pagamento" value={LABELS_FORMA_PAGAMENTO[reserva.pagamentoForma as keyof typeof LABELS_FORMA_PAGAMENTO]} />
-          <ReservaDetailRow label="Status reserva" value={<span className="font-medium">{getStatusText(reserva.status)}</span>} />
-          <ReservaDetailRow label="Pagamento" value={<span className={`font-medium ${reserva.pagamentoStatus === 'pago' ? 'text-primary' : 'text-secondary'}`}>{LABELS_STATUS_PAGAMENTO[reserva.pagamentoStatus as keyof typeof LABELS_STATUS_PAGAMENTO]}</span>} />
-        </dl>
-
-        {/* Ações conforme status */}
-        <ReservaActions
-          status={reserva.status}
-          pagamentoStatus={reserva.pagamentoStatus}
-          onConfirmar={() => onConfirmar(reserva.id)}
-          onMarcarPago={() => onMarcarPago(reserva.id)}
-          onCancelar={() => onCancelar(reserva.id)}
-          onMarcarNaoCompareceu={(compareceu) => onMarcarNaoCompareceu(reserva.id, compareceu)}
-        />
-      </div>
-    );
-  }
-
-  return null;
-}
-
-function ReservaDetailRow({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div className="flex justify-between border-b border-border py-2">
-      <dt className="text-secondary">{label}</dt>
-      <dd className="font-medium text-right max-w-[60%] truncate">{value}</dd>
-    </div>
-  );
-}
-
-function ReservaActions({
-  status,
-  pagamentoStatus,
-  onConfirmar,
-  onMarcarPago,
-  onCancelar,
-  onMarcarNaoCompareceu,
-}: {
-  status: string;
-  pagamentoStatus: string;
-  onConfirmar: () => void;
-  onMarcarPago: () => void;
-  onCancelar: () => void;
-  onMarcarNaoCompareceu: (compareceu: boolean) => void;
-}) {
-  if (status === 'em_reserva') {
-    return (
-      <div className="space-y-2">
-        <button onClick={onConfirmar} className="btn btn-primary w-full touch-target-comfortable">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true" className="mr-1">
-            <polyline points="20 6 9 17 4 12" />
-          </svg>
-          Confirmar reserva
-        </button>
-        <button onClick={onMarcarPago} className="btn btn-secondary w-full touch-target-comfortable">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className="mr-1">
-            <circle cx="12" cy="12" r="10" />
-            <path d="M12 6v6l4 2" />
-          </svg>
-          Marcar como pago
-        </button>
-        <button onClick={onCancelar} className="btn btn-danger w-full touch-target-comfortable">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className="mr-1">
-            <polyline points="3 6 5 6 21 6" />
-            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-          </svg>
-          Cancelar reserva
-        </button>
-      </div>
-    );
-  }
-
-  if (status === 'confirmada') {
-    return (
-      <div className="space-y-2">
-        {pagamentoStatus === 'pendente' && (
-          <button onClick={onMarcarPago} className="btn btn-primary w-full touch-target-comfortable">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className="mr-1">
-              <rect x="1" y="4" width="22" height="16" rx="2" />
-              <line x1="1" y1="10" x2="23" y2="10" />
-            </svg>
-            Marcar como pago
-          </button>
-        )}
-        <div className="flex gap-2">
-          <button onClick={() => onMarcarNaoCompareceu(true)} className="btn btn-secondary btn-sm flex-1 touch-target-comfortable">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true" className="mr-1" style={{ color: 'var(--color-success)' }}>
-              <polyline points="20 6 9 17 4 12" />
-            </svg>
-            Compareceu
-          </button>
-          <button onClick={() => onMarcarNaoCompareceu(false)} className="btn btn-danger btn-sm flex-1 touch-target-comfortable">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true" className="mr-1">
-              <circle cx="12" cy="12" r="10" />
-              <line x1="15" y1="9" x2="9" y2="15" />
-              <line x1="9" y1="9" x2="15" y2="15" />
-            </svg>
-            Não compareceu
-          </button>
-        </div>
-        <button onClick={onCancelar} className="btn btn-danger w-full touch-target-comfortable">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className="mr-1">
-            <polyline points="3 6 5 6 21 6" />
-            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-          </svg>
-          Cancelar reserva
-        </button>
-      </div>
-    );
-  }
-
-  return null;
-}
-
-function ViagemActionsPanel({
-  status,
-  onFechar,
-  onReabrir,
-  onCancelar,
-}: {
-  status: string;
+  ocupado: boolean;
+  motivo: string;
+  setMotivo: (v: string) => void;
+  onBloquear: (e: React.FormEvent) => void;
+  onLiberar: (n: number) => void;
+  onConfirmar: (r: ReservaAdmin) => void;
+  onPago: (r: ReservaAdmin) => void;
+  onPresenca: (r: ReservaAdmin, compareceu: boolean) => void;
+  onCancelar: (r: ReservaAdmin) => void;
   onFechar: () => void;
-  onReabrir: () => void;
-  onCancelar: () => void;
-}) {
-  return (
-    <div className="card p-4">
-      <h3 className="text-lg font-semibold mb-3 flex items-center gap-2">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-          <rect x="3" y="4" width="18" height="18" rx="2" />
-          <line x1="9" y1="9" x2="15" y2="15" />
-          <line x1="15" y1="9" x2="9" y2="15" />
-        </svg>
-        Ações da viagem
-      </h3>
-      <div className="space-y-2">
-        {status === 'aberta' ? (
-          <button onClick={onFechar} className="btn btn-secondary w-full touch-target-comfortable">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className="mr-1">
-              <rect x="2" y="6" width="20" height="12" rx="2" />
-              <line x1="6" y1="6" x2="6.01" y2="6" />
-            </svg>
-            Fechar para reservas
-          </button>
-        ) : (
-          <button onClick={onReabrir} className="btn btn-primary w-full touch-target-comfortable">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className="mr-1">
-              <rect x="2" y="6" width="20" height="12" rx="2" />
-              <line x1="12" y1="6" x2="12" y2="18" />
-              <line x1="18" y1="12" x2="6" y2="12" />
-            </svg>
-            Reabrir para reservas
-          </button>
-        )}
-        <button onClick={onCancelar} className="btn btn-danger w-full touch-target-comfortable">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className="mr-1">
-            <circle cx="12" cy="12" r="10" />
-            <line x1="15" y1="9" x2="9" y2="15" />
-            <line x1="9" y1="9" x2="15" y2="15" />
-          </svg>
-          Cancelar viagem
-        </button>
-      </div>
-    </div>
-  );
 }
 
-function PassageirosPanel({
-  passageiros,
-  showPassageiros,
-  setShowPassageiros,
-  getStatusBadgeClass,
-}: {
-  passageiros: ReservaAdmin[];
-  showPassageiros: boolean;
-  setShowPassageiros: (v: boolean) => void;
-  getStatusBadgeClass: (status: string) => string;
-}) {
-  return (
-    <div className="card p-4">
-      <div className="flex items-center justify-between mb-3">
-        <h3 className="text-lg font-semibold flex items-center gap-2">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-            <circle cx="9" cy="7" r="4" />
-            <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-          </svg>
-          Passageiros ({passageiros.length})
-        </h3>
-        <button
-          onClick={() => setShowPassageiros(!showPassageiros)}
-          className="btn btn-ghost btn-sm touch-target-comfortable"
-        >
-          {showPassageiros ? 'Ocultar' : 'Ver todos'}
-        </button>
+function PainelPoltrona({ numero, poltrona, reserva, ocupado, motivo, setMotivo, onBloquear, onLiberar, onConfirmar, onPago, onPresenca, onCancelar, onFechar }: PainelProps) {
+  if (!numero || !poltrona) {
+    return (
+      <div className="folha p20">
+        <p className="subtitulo">Toque numa poltrona</p>
+        <p className="pequeno texto-2 mt4">Veja quem está nela, confirme, registre o pagamento ou bloqueie uma poltrona livre.</p>
       </div>
-      {showPassageiros && (
-        <div className="space-y-2 max-h-72 overflow-y-auto">
-          {passageiros.length === 0 ? (
-            <p className="text-center text-secondary text-sm py-4">Nenhum passageiro</p>
-          ) : (
-            passageiros.map((p) => (
-              <div key={p.id} className="p-3 bg-bg rounded-xl border border-border text-sm">
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-1">
-                  <span className="font-medium">Poltrona {p.poltrona}</span>
-                  <span className={`badge ${getStatusBadgeClass(p.status)}`} style={{ fontSize: '10px', whiteSpace: 'nowrap' }}>
-                    {getStatusIcon(p.status)}
-                    {LABELS_STATUS_RESERVA[p.status as keyof typeof LABELS_STATUS_RESERVA]}
-                  </span>
-                </div>
-                <div className="text-secondary font-medium mb-1">{p.nome}</div>
-                <div className="flex flex-wrap gap-2 text-xs text-muted">
-                  <span className="flex items-center gap-1">
-                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                      <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-                      <circle cx="12" cy="10" r="3" />
-                    </svg>
-                    {p.embarque}
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                      <rect x="1" y="4" width="22" height="16" rx="2" />
-                      <line x1="12" y1="4" x2="12" y2="20" />
-                    </svg>
-                    {LABELS_FORMA_PAGAMENTO[p.pagamentoForma as keyof typeof LABELS_FORMA_PAGAMENTO]}
-                  </span>
-                  <span className={`flex items-center gap-1 ${p.pagamentoStatus === 'pago' ? 'text-primary' : ''}`}>
-                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                      {p.pagamentoStatus === 'pago' ? (
-                        <polyline points="20 6 9 17 4 12" />
-                      ) : (
-                        <>
-                          <circle cx="12" cy="12" r="10" />
-                          <line x1="12" y1="8" x2="12" y2="12" />
-                        </>
-                      )}
-                    </svg>
-                    {LABELS_STATUS_PAGAMENTO[p.pagamentoStatus as keyof typeof LABELS_STATUS_PAGAMENTO]}
-                  </span>
-                </div>
-              </div>
-            ))
-          )}
+    );
+  }
+
+  const cabecalho = (sub: React.ReactNode) => (
+    <div className="linha g12 mb16">
+      <div className="barra-num" aria-hidden="true">{numero}</div>
+      <div className="flex1">
+        <p className="titulo">Poltrona {numero}</p>
+        <div className="mt4">{sub}</div>
+      </div>
+      <button type="button" className="btn btn-fantasma btn-p" onClick={onFechar} aria-label="Fechar"><X size={20} aria-hidden="true" /></button>
+    </div>
+  );
+
+  if (poltrona.status === 'livre') {
+    return (
+      <form className="folha p20" onSubmit={onBloquear}>
+        {cabecalho(<span className="etiqueta et-livre">Livre</span>)}
+        <div className="campo">
+          <label htmlFor="motivo" className="rotulo">Bloquear esta poltrona</label>
+          <input id="motivo" className="entrada" value={motivo} onChange={(e) => setMotivo(e.target.value)}
+            placeholder="Ex.: reservada por telefone para Maria" maxLength={200} disabled={ocupado} />
         </div>
-      )}
-    </div>
-  );
-}
+        <button type="submit" className="btn btn-escuro btn-bloco mt12" disabled={ocupado || motivo.trim().length < 3}>
+          <Lock size={18} aria-hidden="true" />Bloquear poltrona {numero}
+        </button>
+      </form>
+    );
+  }
 
-function BloqueioForm({
-  selectedPoltrona,
-  motivoBloqueio,
-  setMotivoBloqueio,
-  onBloquear,
-  onCancelar,
-}: {
-  selectedPoltrona: number;
-  motivoBloqueio: string;
-  setMotivoBloqueio: (v: string) => void;
-  onBloquear: () => void;
-  onCancelar: () => void;
-}) {
+  if (poltrona.status === 'bloqueada' && !reserva) {
+    return (
+      <div className="folha p20">
+        {cabecalho(<span className="etiqueta et-bloq">Bloqueada</span>)}
+        <p className="pequeno texto-2">Ninguém consegue reservar esta poltrona pelo link enquanto ela estiver bloqueada.</p>
+        <button type="button" className="btn btn-borda btn-bloco mt16" onClick={() => onLiberar(numero)} disabled={ocupado}>
+          <LockOpen size={18} aria-hidden="true" />Liberar poltrona {numero}
+        </button>
+      </div>
+    );
+  }
+
+  if (!reserva) {
+    return <div className="folha p20">{cabecalho(<span className="etiqueta et-bloq">Sem dados da reserva</span>)}</div>;
+  }
+
+  const zap = `https://wa.me/${reserva.telefone}`;
   return (
-    <div>
-      <h3 id="mobile-panel-title" className="text-lg font-semibold mb-4 flex items-center gap-2">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" style={{ color: 'var(--color-blocked)' }}>
-          <rect x="2" y="6" width="20" height="12" rx="2" />
-          <line x1="6" y1="6" x2="6.01" y2="6" />
-        </svg>
-        Bloquear poltrona {selectedPoltrona}
-      </h3>
-      <div className="mb-4">
-        <label htmlFor="motivo-bloqueio-mobile" className="label">Motivo *</label>
-        <textarea
-          id="motivo-bloqueio-mobile"
-          value={motivoBloqueio}
-          onChange={(e) => setMotivoBloqueio(e.target.value)}
-          className="input touch-target-comfortable"
-          rows={3}
-          placeholder="Ex: Reservada por telefone, poltrona danificada, etc."
-          autoFocus
-        />
-      </div>
-      <div className="flex gap-2">
-        <button onClick={onCancelar} className="btn btn-secondary flex-1 touch-target-comfortable">Cancelar</button>
-        <button onClick={onBloquear} className="btn btn-primary flex-1 touch-target-comfortable" disabled={!motivoBloqueio.trim()}>Bloquear</button>
-      </div>
-    </div>
-  );
-}
-
-function ReservaMobileDetail({
-  reserva,
-  formatTelefone,
-  onConfirmar,
-  onMarcarPago,
-  onCancelar,
-  onMarcarNaoCompareceu,
-  onClose,
-}: {
-  reserva: ReservaAdmin;
-  formatTelefone: (tel: string) => string;
-  onConfirmar: (id: number) => void;
-  onMarcarPago: (id: number) => void;
-  onCancelar: (id: number) => void;
-  onMarcarNaoCompareceu: (id: number, compareceu: boolean) => void;
-  onClose: () => void;
-}) {
-  return (
-    <div>
-      <div className="flex items-center justify-between mb-4">
-        <h3 id="mobile-panel-title" className="text-lg font-semibold">Poltrona {reserva.poltrona}</h3>
-        <span className={`badge ${getStatusBadgeClass(reserva.status)}`}>
-          {getStatusIcon(reserva.status)}
-          {getStatusText(reserva.status)}
-        </span>
-      </div>
-
-      <dl className="space-y-3 text-sm mb-4">
-        <ReservaDetailRow label="Nome" value={reserva.nome} />
-        <ReservaDetailRow label="WhatsApp" value={<a href={`https://wa.me/55${reserva.telefone}`} target="_blank" rel="noopener" className="font-mono text-sm underline">{formatTelefone(reserva.telefone)}</a>} />
-        <ReservaDetailRow label="Embarque" value={reserva.embarque} />
-        {reserva.desembarque && <ReservaDetailRow label="Desembarque" value={reserva.desembarque} />}
-        <ReservaDetailRow label="Pagamento" value={LABELS_FORMA_PAGAMENTO[reserva.pagamentoForma as keyof typeof LABELS_FORMA_PAGAMENTO]} />
-        <ReservaDetailRow label="Status reserva" value={<span className="font-medium">{getStatusText(reserva.status)}</span>} />
-        <ReservaDetailRow label="Pagamento" value={<span className={`font-medium ${reserva.pagamentoStatus === 'pago' ? 'text-primary' : 'text-secondary'}`}>{LABELS_STATUS_PAGAMENTO[reserva.pagamentoStatus as keyof typeof LABELS_STATUS_PAGAMENTO]}</span>} />
+    <div className="folha p20">
+      {cabecalho(<div className="linha g8 quebra"><EtiquetaReserva status={reserva.status} /><EtiquetaPagamento r={reserva} /></div>)}
+      <dl className="col g8 pequeno">
+        <div className="linha entre g12"><dt className="texto-3">Passageiro</dt><dd className="forte">{reserva.nome}</dd></div>
+        <div className="linha entre g12"><dt className="texto-3">WhatsApp</dt><dd><a className="forte linha g4" href={zap} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--livre)' }}><Phone size={15} aria-hidden="true" />{formatTelefone(reserva.telefone)}</a></dd></div>
+        <div className="linha entre g12"><dt className="texto-3">Embarque</dt><dd className="forte">{reserva.embarque}</dd></div>
+        {reserva.desembarque && <div className="linha entre g12"><dt className="texto-3">Desce em</dt><dd className="forte">{reserva.desembarque}</dd></div>}
+        <div className="linha entre g12"><dt className="texto-3">Pagamento</dt><dd className="forte">{reserva.pagamentoForma === 'pix_antecipado' ? 'Pix antecipado' : 'No embarque'}</dd></div>
       </dl>
 
-      <ReservaActions
-        status={reserva.status}
-        pagamentoStatus={reserva.pagamentoStatus}
-        onConfirmar={() => { onConfirmar(reserva.id); onClose(); }}
-        onMarcarPago={() => { onMarcarPago(reserva.id); onClose(); }}
-        onCancelar={() => { onCancelar(reserva.id); onClose(); }}
-        onMarcarNaoCompareceu={(c) => { onMarcarNaoCompareceu(reserva.id, c); onClose(); }}
-      />
+      <div className="col g8 mt16">
+        {reserva.status === 'em_reserva' && (
+          <button className="btn btn-acao btn-bloco" onClick={() => onConfirmar(reserva)} disabled={ocupado}><Check size={18} aria-hidden="true" />Confirmar reserva</button>
+        )}
+        {reserva.pagamentoStatus !== 'pago' && (
+          <button className="btn btn-borda btn-bloco" onClick={() => onPago(reserva)} disabled={ocupado}><Banknote size={18} aria-hidden="true" />Marcar como pago</button>
+        )}
+        {reserva.status === 'confirmada' && (
+          <div className="linha g8">
+            <button className="btn btn-borda flex1" onClick={() => onPresenca(reserva, true)} disabled={ocupado} aria-pressed={reserva.compareceu === true}>
+              <UserCheck size={18} aria-hidden="true" />Embarcou
+            </button>
+            <button className="btn btn-borda flex1" onClick={() => onPresenca(reserva, false)} disabled={ocupado} aria-pressed={reserva.compareceu === false}>
+              <UserX size={18} aria-hidden="true" />Faltou
+            </button>
+          </div>
+        )}
+        <button className="btn btn-perigo btn-bloco" onClick={() => onCancelar(reserva)} disabled={ocupado}><X size={18} aria-hidden="true" />Cancelar reserva</button>
+      </div>
     </div>
   );
 }
