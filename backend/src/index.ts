@@ -17,7 +17,8 @@ import { iniciarJobs, pararJobs } from './jobs.js';
 const app = express();
 
 // Trust proxy (para rate limit e IP real atrás de proxy)
-app.set('trust proxy', 1);
+// Saltos de proxy confiáveis para ler o IP real do passageiro (Vercel + Render = 2)
+app.set('trust proxy', Number(process.env.TRUST_PROXY ?? 1));
 
 // Segurança básica
 app.use(helmet({

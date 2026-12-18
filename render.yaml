@@ -1,0 +1,32 @@
+# Backend no Render (plano gratuito). Crie em: Render > New > Blueprint > este repositório.
+services:
+  - type: web
+    name: reserva-poltronas-van-api
+    runtime: node
+    plan: free
+    region: virginia
+    branch: main
+    buildCommand: npm ci --include=dev && npm run build --workspace=shared && npm run build --workspace=backend && npx prisma generate --schema backend/prisma/schema.prisma
+    startCommand: npx prisma migrate deploy --schema backend/prisma/schema.prisma && node backend/dist/index.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.20.0
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "2"
+      - key: HOLD_MINUTOS
+        value: "10"
+      - key: HOLD_PIX_MINUTOS
+        value: "30"
+      - key: JWT_EXPIRES_IN
+        value: 8h
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: WHATSAPP_NUMERO
+        sync: false
+      - key: FRONTEND_URL
+        sync: false

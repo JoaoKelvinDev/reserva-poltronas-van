@@ -31,7 +31,7 @@ export const config: Config = {
   holdMinutos: parseInt(getEnv('HOLD_MINUTOS', '10'), 10),
   holdPixMinutos: parseInt(getEnv('HOLD_PIX_MINUTOS', '30'), 10),
   adminUsuario: getEnv('ADMIN_USUARIO', 'admin'),
-  adminSenhaHash: getEnv('ADMIN_SENHA_HASH'),
+  adminSenhaHash: getEnv('ADMIN_SENHA_HASH', ''), // legado: o login usa a tabela admin_users
   port: parseInt(getEnv('PORT', '3001'), 10),
   nodeEnv: (getEnv('NODE_ENV', 'development') as Config['nodeEnv']),
   // Em produção o segredo é obrigatório; o padrão só existe para desenvolvimento local
