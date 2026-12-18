@@ -30,7 +30,8 @@ export function AdminDashboard() {
     try {
       setLoading(true);
       const lista = await adminListarViagens();
-      setViagens([...lista].sort((a, b) => (a.data + a.horario).localeCompare(b.data + b.horario)));
+      const hoje = new Intl.DateTimeFormat('en-CA').format(new Date());
+      setViagens([...lista].filter((v) => v.data >= hoje).sort((a, b) => (a.data + a.horario).localeCompare(b.data + b.horario)));
     } catch (err: any) {
       showError(err.message || 'Não foi possível carregar as viagens.');
     } finally {

@@ -17,9 +17,18 @@ function isoLocal(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function proximosDias(qtd: number): string[] {
+/** Dias da semana em que a van roda: segunda, quarta, quinta e sexta */
+const DIAS_COM_VAN = [1, 3, 4, 5];
+
+/** Próximas datas de operação (sem domingo, terça e sábado), a partir de hoje */
+function proximosDiasDeVan(qtd: number): string[] {
   const hoje = new Date();
-  return Array.from({ length: qtd }, (_, i) => isoLocal(new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + i)));
+  const out: string[] = [];
+  for (let i = 0; out.length < qtd && i < 60; i++) {
+    const d = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + i);
+    if (DIAS_COM_VAN.includes(d.getDay())) out.push(isoLocal(d));
+  }
+  return out;
 }
 
 function data(iso: string) {
@@ -32,24 +41,27 @@ export function ViagemList() {
   const [loading, setLoading] = useState(true);
   const [diaEscolhido, setDiaEscolhido] = useState<string | null>(null);
 
-  const dias = useMemo(() => proximosDias(21), []);
-  const hoje = dias[0];
+  const dias = useMemo(() => proximosDiasDeVan(12), []);
+  const hoje = isoLocal(new Date());
 
   useEffect(() => {
     (async () => {
       try {
-        const lista = await listarViagens({ status: 'aberta' });
+        const agora = new Date();
+        const horaAgora = `${String(agora.getHours()).padStart(2, '0')}:${String(agora.getMinutes()).padStart(2, '0')}`;
+        // Esconde as viagens de hoje que já saíram
+        const lista = (await listarViagens({ status: 'aberta' })).filter((v) => v.data > hoje || v.horario.slice(0, 5) > horaAgora);
         setViagens(lista);
         const primeiro = lista.find((v) => v.data >= hoje);
-        setDiaEscolhido(primeiro ? primeiro.data : hoje);
+        setDiaEscolhido(primeiro ? primeiro.data : dias.find((d) => d !== hoje) ?? dias[0]);
       } catch {
         showError('Não foi possível carregar as viagens. Confira sua internet e tente de novo.');
-        setDiaEscolhido(hoje);
+        setDiaEscolhido(dias[0]);
       } finally {
         setLoading(false);
       }
     })();
-  }, [hoje, showError]);
+  }, [hoje, dias, showError]);
 
   const porDia = useMemo(() => {
     const m = new Map<string, Viagem[]>();
@@ -57,6 +69,7 @@ export function ViagemList() {
     return m;
   }, [viagens]);
 
+  const diasVisiveis = dias.filter((iso) => iso !== hoje || porDia.has(iso));
   const doDia = diaEscolhido ? porDia.get(diaEscolhido) ?? [] : [];
 
   return (
@@ -72,7 +85,7 @@ export function ViagemList() {
       <main className="wrap flex1 py20">
         <h2 className="subtitulo mb12">Quando você vai viajar?</h2>
         <div className="dias" role="group" aria-label="Dias">
-          {dias.map((iso) => {
+          {diasVisiveis.map((iso) => {
             const tem = porDia.has(iso);
             const d = data(iso);
             return (
@@ -94,13 +107,13 @@ export function ViagemList() {
           ) : doDia.length === 0 ? (
             <div className="folha vazio-bloco">
               <CalendarX size={40} aria-hidden="true" />
-              <p className="subtitulo">Sem viagem neste dia</p>
+              <p className="subtitulo">Reservas ainda não abertas</p>
               <p className="texto-2 pequeno mt8">A van sai toda semana:</p>
               <ul className="pequeno mt8 col g4" style={{ listStyle: 'none', padding: 0 }}>
                 <li><b>Segunda e quinta, 05:00</b> · Paes Landim → Teresina</li>
                 <li><b>Quarta e sexta, 13:00</b> · Teresina → Paes Landim</li>
               </ul>
-              <p className="mini texto-3 mt12">Os dias com bolinha laranja têm viagem.</p>
+              <p className="mini texto-3 mt12">A atendente ainda não abriu as reservas deste dia. Fale com ela pelo WhatsApp.</p>
             </div>
           ) : (
             <>
@@ -117,11 +130,7 @@ export function ViagemList() {
                         <span className="flex1">
                           <span className="viagem-rota" style={{ display: 'block' }}>{v.modelo?.origem} → {v.modelo?.destino}</span>
                           {meio.length > 0 && (
-                            <span className="paradas">
-                              {meio.map((p, i) => (
-                                <span key={p} className="linha g4">{i > 0 && <i className="pt" aria-hidden="true" />}{p}</span>
-                              ))}
-                            </span>
+                            <span className="paradas">Passa por {meio.join(', ')}</span>
                           )}
                         </span>
                         <ChevronRight size={24} className="texto-3" aria-hidden="true" />

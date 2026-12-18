@@ -384,3 +384,23 @@ select.entrada { appearance: none; background-image: url("data:image/svg+xml,%3C
 .forte { font-weight: 700; }
 .corte { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rodape { padding: 24px 0 calc(24px + var(--safe-b)); text-align: center; font-size: 13px; color: var(--tinta-3); }
+
+/* ---------- Telas estreitas (até 380px) ---------- */
+.contagem div { min-width: 0; }
+.contagem span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 380px) {
+  .contagem { grid-template-columns: repeat(2, 1fr); }
+  .viagem { grid-template-columns: 1fr auto; gap: 6px 12px; padding: 16px; }
+  .viagem-hora { grid-column: 1; font-size: 30px; }
+  .viagem > .flex1 { grid-column: 1 / -1; grid-row: 2; }
+  .viagem > svg { grid-column: 2; grid-row: 1; justify-self: end; }
+  .topo-meta { font-size: 14px; }
+  .barra-conteudo { gap: 10px; }
+  .barra-num { width: 48px; height: 48px; font-size: 22px; }
+  .barra .btn { padding: 0 16px; }
+  .poltrona { width: 15%; border-radius: 8px; }
+}
+/* Telas largas: mapa do passageiro um pouco maior */
+@media (min-width: 768px) {
+  .van { width: min(100%, 400px); }
+}
