@@ -1,0 +1,17 @@
+# Mantém o backend do Render (plano gratuito) acordado, evitando a espera de ~30-50 s
+# na primeira requisição. O Render dorme após 15 min sem acesso; o ping roda a cada 10 min.
+# Obs.: o GitHub pode atrasar execuções agendadas em alguns minutos.
+name: Manter API acordada
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping /health
+        run: curl -fsS --retry 3 --retry-delay 20 --max-time 90 https://reserva-poltronas-van-api.onrender.com/health
