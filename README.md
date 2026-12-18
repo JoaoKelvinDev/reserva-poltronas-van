@@ -36,3 +36,13 @@ npm run dev
 
 - Nenhuma senha ou segredo fica no código: tudo vem do `.env` (fora do git).
 - Em produção, `JWT_SECRET` é obrigatório e precisa ter 32 caracteres ou mais.
+
+## Testes
+
+```bash
+docker exec reserva-van-postgres psql -U postgres -c "CREATE DATABASE reserva_van_test;"
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/reserva_van_test npx prisma migrate deploy --schema backend/prisma/schema.prisma
+npm test
+```
+
+Os testes recusam rodar em qualquer banco cujo nome não termine em `_test`.

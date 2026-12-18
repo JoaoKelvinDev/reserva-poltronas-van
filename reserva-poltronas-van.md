@@ -311,8 +311,8 @@ Confirmação automática para o passageiro, aviso para a atendente e lembrete a
 
 ### Etapa 7: Testes, deploy e piloto
 
-- [ ] Teste de concorrência: duas reservas simultâneas na mesma poltrona, apenas uma deve passar.
-- [ ] Testes das regras de expiração e de pagamento.
+- [x] Teste de concorrência: 20 pedidos simultâneos na mesma poltrona, só 1 passa (backend/test, banco reserva_van_test).
+- [x] Testes das regras de expiração e de pagamento (18 testes; `npm test`). Pix pago agora confirma a reserva.
 - [ ] Deploy do front, back e banco.
 - [ ] **Piloto com uma única viagem** real, junto com a atendente, mantendo o fluxo antigo em paralelo.
 - [ ] Coletar feedback e ajustar.

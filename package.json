@@ -15,7 +15,8 @@
     "lint": "npm run lint --workspaces",
     "db:setup": "npm run db:setup --workspace=backend",
     "db:seed": "npm run db:seed --workspace=backend",
-    "db:migrate": "npm run db:migrate --workspace=backend"
+    "db:migrate": "npm run db:migrate --workspace=backend",
+    "test": "npm run test --workspace=backend"
   },
   "devDependencies": {
     "concurrently": "^8.2.2"

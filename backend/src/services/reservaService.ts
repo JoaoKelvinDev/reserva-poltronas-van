@@ -183,9 +183,18 @@ export async function atualizarReserva(
   reservaId: number,
   dados: { status?: StatusReserva; pagamentoStatus?: StatusPagamento; compareceu?: boolean }
 ): Promise<ReservaCompleta> {
+  const atual = await prisma.reserva.findUnique({ where: { id: reservaId } });
+  if (!atual) {
+    throw new NotFoundError('Reserva', reservaId);
+  }
+
+  // Pix antecipado: pagamento registrado confirma a reserva que ainda estava temporária
+  const confirmaPorPagamento =
+    dados.pagamentoStatus === 'pago' && !dados.status && atual.status === 'em_reserva';
+
   const reserva = await prisma.reserva.update({
     where: { id: reservaId },
-    data: dados,
+    data: confirmaPorPagamento ? { ...dados, status: 'confirmada' } : dados,
     include: { viagem: { include: { modelo: true } } },
   });
 
