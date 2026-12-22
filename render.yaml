@@ -11,7 +11,7 @@ services:
     healthCheckPath: /health
     envVars:
       - key: NODE_VERSION
-        value: 22.20.0
+        value: 22.24.0
       - key: NODE_ENV
         value: production
       - key: TRUST_PROXY
