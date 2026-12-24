@@ -34,7 +34,7 @@ npm run dev
 
 ## Demonstração
 
-Preenche a viagem de hoje com passageiros fictícios (e depois remove só eles):
+Preenche a viagem de um dia com passageiros fictícios (troque a data no início do `criar.sql`). O `remover.sql` apaga os fictícios de todos os dias:
 
 ```bash
 supabase db query --project-ref <ref-do-projeto> --linked -f backend/prisma/demo/criar.sql
