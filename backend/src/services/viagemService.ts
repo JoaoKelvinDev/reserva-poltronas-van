@@ -124,6 +124,23 @@ export async function buscarViagemComPoltronas(viagemId: number): Promise<Viagem
   };
 }
 
+/**
+ * Viagem para as rotas públicas (sem login): só rota, horário e situação das poltronas.
+ * Os campos são listados um a um para nunca vazar nome, telefone ou pagamento de passageiro.
+ */
+export async function buscarViagemPublica(viagemId: number): Promise<Viagem & { poltronas: PoltronaComStatus[] }> {
+  const v = await buscarViagemComPoltronas(viagemId);
+  return {
+    id: v.id,
+    modeloId: v.modeloId,
+    data: v.data,
+    horario: v.horario,
+    status: v.status,
+    modelo: v.modelo,
+    poltronas: v.poltronas.map(({ numero, fileira, coluna, status }) => ({ numero, fileira, coluna, status })),
+  };
+}
+
 /** Data de hoje (AAAA-MM-DD) no fuso de Brasília */
 export function hojeBrasilia(): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Fortaleza' }).format(new Date());

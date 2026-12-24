@@ -8,7 +8,7 @@ import { validar } from '../lib/validation.js';
 import { listarViagensQuerySchema, idParamSchema } from '../lib/validation.js';
 import {
   listarViagens,
-  buscarViagemComPoltronas,
+  buscarViagemPublica,
   buscarModeloViagem,
 } from '../services/viagemService.js';
 
@@ -35,7 +35,7 @@ router.get(
   '/:id',
   asyncHandler(async (req, res) => {
     const { id } = validar(idParamSchema, req.params);
-    const viagem = await buscarViagemComPoltronas(id);
+    const viagem = await buscarViagemPublica(id);
     res.json(viagem);
   })
 );
@@ -48,7 +48,7 @@ router.get(
   '/:id/poltronas',
   asyncHandler(async (req, res) => {
     const { id } = validar(idParamSchema, req.params);
-    const viagem = await buscarViagemComPoltronas(id);
+    const viagem = await buscarViagemPublica(id);
     // Retorna apenas o necessário para o mapa
     res.json({
       viagemId: viagem.id,
