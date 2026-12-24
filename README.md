@@ -32,6 +32,15 @@ npm run dev
 - Passageiro: http://localhost:5173
 - Painel: http://localhost:5173/admin
 
+## Demonstração
+
+Preenche a viagem de hoje com passageiros fictícios (e depois remove só eles):
+
+```bash
+supabase db query --project-ref <ref-do-projeto> --linked -f backend/prisma/demo/criar.sql
+supabase db query --project-ref <ref-do-projeto> --linked -f backend/prisma/demo/remover.sql
+```
+
 ## Segurança
 
 - Nenhuma senha ou segredo fica no código: tudo vem do `.env` (fora do git).
